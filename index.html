@@ -10,12 +10,8 @@
   #hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;color:#fff;z-index:5;gap:6px}
   .pill{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 12px;font-weight:700;font-size:14px;white-space:nowrap}
   #hearts{font-size:15px;letter-spacing:1px}
-  #modePill{background:rgba(120,80,0,.75);border-color:#ffe45e}
-  #modePill.place{background:rgba(0,90,40,.8);border-color:#7dff9e}
   #topbtns{position:fixed;top:52px;right:10px;display:flex;gap:8px;z-index:6}
   .tbtn{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 12px;font-weight:800;font-size:14px;color:#fff;cursor:pointer}
-  #modeBtn{position:fixed;top:52px;left:10px;z-index:6;font-size:17px;font-weight:900;padding:12px 18px;border-radius:14px;border:2px solid #ffe45e;background:rgba(150,100,0,.85);color:#fff;cursor:pointer;min-width:150px;text-align:center}
-  #modeBtn.place{background:rgba(0,110,50,.9);border-color:#7dff9e}
   #msg{position:fixed;top:148px;left:50%;transform:translateX(-50%);color:#ffe45e;font-weight:800;text-shadow:0 2px 6px #000;z-index:5;text-align:center;width:92%;font-size:15px}
   #breakbar{position:fixed;top:176px;left:50%;transform:translateX(-50%);width:130px;height:9px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);border-radius:6px;z-index:5;display:none;overflow:hidden}
   #breakfill{height:100%;width:0%;background:#ffe45e}
@@ -49,8 +45,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><span class="pill">🤖 ROBOPENE</span><span class="pill" id="hearts">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</span><span class="pill" id="modePill">⛏️ ROMPER</span><span class="pill" id="dayPill">☀️ Día 1</span><span class="pill">🛠️ <span id="heldName">Mano</span></span></div>
-<button class="tbtn" id="modeBtn">⛏️ ROMPER</button>
+<div id="hud"><span class="pill">🤖 ROBOPENE</span><span class="pill" id="hearts">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</span><span class="pill" id="dayPill">☀️ Día 1</span><span class="pill">🛠️ <span id="heldName">Mano</span></span></div>
 <div id="topbtns"><button class="tbtn" id="craftBtn">⚒️ Crafteo</button></div>
 <div id="hotbar"></div>
 <div id="msg"></div>
@@ -66,8 +61,8 @@
 <h1>🤖 ROBOPENE ⛏️<br>Mundo Minecraft</h1>
 <p>Tu robot azul en un mundo infinito de bloques: pasto, tierra, piedra, arena, madera, hojas, carbón, hierro, oro y diamante. Mar con peces, pozas de lava, puercos, vacas, ovejas y gallinas. De día explora y construye; <b>de noche salen zombies y esqueletos</b>, ¡lleva espada!<br><br>
 <b>Mover:</b> joystick o WASD &nbsp;•&nbsp; <b>Saltar:</b> botón azul o Espacio<br>
-<b>El botón grande ⛏️ ROMPER / 🧱 COLOCAR</b> cambia lo que hace tu dedo al tocar un bloque: en ROMPER lo rompes (mantén presionado), en COLOCAR pones el bloque elegido de la barra.<br>
-<b>Atacar:</b> botón rojo ⚔️ o tecla F &nbsp;•&nbsp; <b>Crafteo:</b> botón ⚒️ (la mesa de crafteo desbloquea lo de hierro en adelante) &nbsp;•&nbsp; <b>Horno:</b> toca un horno en modo COLOCAR para fundir mineral.</p>
+<b>Toca para poner (espera 2 s), mantén para romper, arrastra para girar la cámara.</b> Al tocar un bloque aparece el fantasma y el anillo: si pasan 2 segundos, el bloque se pone solo; si lo mantienes quieto ~350 ms, lo rompes; si arrastras, giras la cámara para ver a todos lados y hasta el cielo.<br>
+<b>Atacar:</b> botón rojo ⚔️ o tecla F &nbsp;•&nbsp; <b>Crafteo:</b> botón ⚒️ (la mesa de crafteo desbloquea lo de hierro en adelante) &nbsp;•&nbsp; <b>Horno:</b> toca un horno para fundir mineral.</p>
 <button id="play">▶ JUGAR</button>
 <p style="font-size:13px;color:#9fb0e0">Se juega en el navegador, sin instalar nada. Funciona mejor en Chrome.</p>
 </div></div>
@@ -421,7 +416,7 @@ function setBlock(gx,y,gz,t){
   if(!setBlockRaw(gx,y,gz,t)) return false;
   refreshCellLists(gx,y,gz);
   if(t===T.LAVA||old===T.LAVA) scanLavaCache();
-  if(t===T.FIRE||old===T.FIRE){scanFireCache();}
+  if(t===T.FIRE||old===T.FIRE){scanFireCache();rebuildFireList();}
   if(t===T.TORCH||old===T.TORCH){scanTorchCache();}
   return true;
 }
@@ -866,7 +861,6 @@ var armorKind=null; // null | 'leather' | 'iron' | 'diamond'
 var ARMOR={leather:{name:'Armadura de cuero',pts:1,color:0x8a5f3c},iron:{name:'Armadura de hierro',pts:2,color:0xd8d8d8},diamond:{name:'Armadura de diamante',pts:3,color:0x7fe8e0}};
 var held={kind:'hand',tier:0}; // kind: hand|pick|axe|shovel|sword
 var ownedTools={};
-var mode='break';
 var selected=T.WOOD;
 var started=false;
 var px=SPAWN.x, pz=SPAWN.z, py=heightAt(8,8), vy=0, vx=0, vz=0, grounded=true;
@@ -947,14 +941,21 @@ function moveAxis(axis,d){
   }
   return blocked;
 }
-function tryStepUp(){
-  // Si el obstáculo mide 1 bloque y arriba está libre, sube
-  var aheadX=px+Math.sin(player.rotation.y)*0.6, aheadZ=pz+Math.cos(player.rotation.y)*0.6;
-  var topY=Math.floor(py)+1;
-  if(isSolidType(getBlock(Math.floor(aheadX),topY,Math.floor(aheadZ)))) return false;
-  if(isSolidType(getBlock(Math.floor(aheadX),topY+1,Math.floor(aheadZ)))) return false;
-  py=topY+0.001; vy=0; grounded=true;
-  return true;
+// Apoyo exacto bajo los pies: la parte superior del bloque más alto que
+// solapa la caja del jugador (así no flota ni se hunde al caminar).
+function supportAt(x,z){
+  var best=-1;
+  for(var gx=Math.floor(x-PH.half);gx<=Math.floor(x+PH.half-0.001);gx++)
+  for(var gz=Math.floor(z-PH.half);gz<=Math.floor(z+PH.half-0.001);gz++){
+    for(var y=Math.floor(py);y>=0;y--){
+      if(isSolidType(getBlock(gx,y,gz))){
+        var top=y+1;
+        if(top<=py+0.06&&top>best) best=top;
+        break;
+      }
+    }
+  }
+  return best;
 }
 function physicsStep(dt){
   var mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
@@ -963,27 +964,29 @@ function physicsStep(dt){
   var water=inWaterAt(px,py,pz);
   var speed=water?3:6;
   vx=mx*speed; vz=mz*speed;
-  // Substeps para no atravesar bloques
-  var maxMove=Math.max(Math.abs(vx*dt),Math.abs(vz*dt),Math.abs(vy*dt));
-  var steps=Math.max(1,Math.ceil(maxMove/0.22));
-  var sdt=dt/steps;
-  for(var s=0;s<steps;s++){
-    var bx=moveAxis('x',vx*sdt);
-    var bz=moveAxis('z',vz*sdt);
-    if((bx||bz)&&len>0.15) tryStepUp();
-    moveAxis('y',vy*sdt);
-  }
-  if(len>0.15) player.rotation.y=Math.atan2(mx,mz);
-  // Gravedad (con tope de caída para no atravesar)
+  // Gravedad primero (con tope de caída para no atravesar)
   if(water){
     vy-=8*dt; if(vy<-3) vy=-3;
     if(keys.Space||joyJump){vy=4.2;}
   }else{
     vy-=24*dt; if(vy<-20) vy=-20;
   }
-  // Suelo: si estamos sobre bloque sólido sin caer, enganchar
-  var g=groundAt(px,pz);
-  if(py<=g+0.001&&vy<=0){py=g;vy=0;grounded=true;}
+  // Substeps para no atravesar bloques (sin auto-subida: para subir 1 bloque hay que SALTAR)
+  var maxMove=Math.max(Math.abs(vx*dt),Math.abs(vz*dt),Math.abs(vy*dt));
+  var steps=Math.max(1,Math.ceil(maxMove/0.22));
+  var sdt=dt/steps;
+  for(var s=0;s<steps;s++){
+    moveAxis('x',vx*sdt);
+    moveAxis('z',vz*sdt);
+    moveAxis('y',vy*sdt);
+  }
+  if(len>0.15) player.rotation.y=Math.atan2(mx,mz);
+  // Apoyo exacto: si no estamos subiendo y el suelo está pegado a los pies, enganchar
+  if(vy<=0){
+    var sup=supportAt(px,pz);
+    if(sup>=0&&py-sup<=0.08){py=sup;vy=0;grounded=true;}
+    else grounded=false;
+  }else grounded=false;
 }
 var joyJump=false;
 
@@ -1008,6 +1011,7 @@ function die(src){
   health=maxHealth; renderHearts();
   px=SPAWN.x; pz=SPAWN.z; py=heightAt(8,8); vy=0; vx=0; vz=0;
   burning=0; burnSrc=null; $('burn').style.display='none';
+  cancelPlacePreview(); cancelBreak(); gesture=null;
   enemies.forEach(function(e){scene.remove(e);}); enemies=[];
 }
 function lavaFireCheck(dt){
@@ -1198,16 +1202,6 @@ function refreshCraft(){
 }
 $('craftBtn').addEventListener('click',function(){$('craftPanel').style.display='flex';buildCraft();});
 $('craftClose').addEventListener('click',function(){$('craftPanel').style.display='none';});
-function setMode(m){
-  mode=m;
-  var btn=$('modeBtn'), pill=$('modePill');
-  if(m==='break'){btn.textContent='⛏️ ROMPER';btn.classList.remove('place');pill.textContent='⛏️ ROMPER';pill.classList.remove('place');}
-  else{btn.textContent='🧱 COLOCAR';btn.classList.add('place');pill.textContent='🧱 COLOCAR';pill.classList.add('place');}
-}
-$('modeBtn').addEventListener('click',function(){
-  setMode(mode==='break'?'place':'break');
-  msg(mode==='break'?'MODO ROMPER: mantén presionado un bloque para romperlo':'MODO COLOCAR: toca un bloque y se pone el elegido de la barra junto a él',2500);
-});
 
 // ---------------- Horno ----------------
 var furnaceStates={}; // "x,y,z" -> {queue:[{out,left}], }
@@ -1285,14 +1279,14 @@ function openChest(gx,y,gz){
 $('chestClose').addEventListener('click',function(){$('chestPanel').style.display='none';});
 
 // ---------------- Controles ----------------
-document.getElementById('jump').addEventListener('touchstart',function(e){e.preventDefault();joyJump=true;if(grounded){vy=8.5;grounded=false;}}, {passive:false});
+function doJump(){if(grounded){vy=8.5;grounded=false;}}
+document.getElementById('jump').addEventListener('touchstart',function(e){e.preventDefault();joyJump=true;doJump();}, {passive:false});
 document.getElementById('jump').addEventListener('touchend',function(){joyJump=false;});
-document.getElementById('jump').addEventListener('click',function(){if(grounded){vy=8.5;grounded=false;}});
+document.getElementById('jump').addEventListener('click',function(){doJump();});
 $('attack').addEventListener('click',function(){doAttack();});
 addEventListener('keydown',function(e){
   keys[e.code]=true;
-  if(e.code==='Space'){if(grounded){vy=8.5;grounded=false;}e.preventDefault();}
-  if(e.code==='KeyQ'){$('modeBtn').click();}
+  if(e.code==='Space'){doJump();e.preventDefault();}
   if(e.code==='KeyF'){doAttack();}
   if(e.code==='KeyC'){$('craftPanel').style.display=($('craftPanel').style.display==='flex')?'none':'flex';if($('craftPanel').style.display==='flex')buildCraft();}
   var num=parseInt(e.key,10);
@@ -1346,18 +1340,26 @@ function doBreak(cell){
   }
   refreshHotbar();
 }
+function placeAt(tx,ty,tz,type){
+  if(ty<0||ty>=HEIGHT) return false;
+  if(getBlock(tx,ty,tz)!==T.AIR) return false;
+  if(cellIntersectsPlayer(tx,ty,tz)) return false;
+  if((inv[type]||0)<=0) return false;
+  inv[type]--;
+  setBlock(tx,ty,tz,type);
+  rebuildAffected(tx,ty,tz,[type]);
+  if(type===T.FIRE){fireAge[tx+','+ty+','+tz]=0;}
+  refreshHotbar();
+  return true;
+}
 function tryPlace(hit){
   var n=hit.normal;
   var tx=hit.cell[0]+Math.round(n.x), ty=hit.cell[1]+Math.round(n.y), tz=hit.cell[2]+Math.round(n.z);
-  if(ty<0||ty>=HEIGHT){msg('Fuera del mundo',1500);return;}
-  if(getBlock(tx,ty,tz)!==T.AIR){msg('Ahí ya hay un bloque',1500);return;}
-  if(cellIntersectsPlayer(tx,ty,tz)){msg('Ahí estás tú, muévete',1500);return;}
-  if((inv[selected]||0)<=0){msg('No tienes '+BLOCKS[selected].name,1500);return;}
-  inv[selected]--;
-  setBlock(tx,ty,tz,selected);
-  rebuildAffected(tx,ty,tz,[selected]);
-  if(selected===T.FIRE){fireAge[tx+','+ty+','+tz]=0;}
-  refreshHotbar();
+  if(ty<0||ty>=HEIGHT){msg('Fuera del mundo',1500);return false;}
+  if(getBlock(tx,ty,tz)!==T.AIR){msg('Ahí ya hay un bloque',1500);return false;}
+  if(cellIntersectsPlayer(tx,ty,tz)){msg('Ahí estás tú, muévete',1500);return false;}
+  if((inv[selected]||0)<=0){msg('No tienes '+BLOCKS[selected].name,1500);return false;}
+  return placeAt(tx,ty,tz,selected);
 }
 function breakInfo(type){
   var def=BLOCKS[type];
@@ -1374,13 +1376,14 @@ function breakInfo(type){
   return {ok:true,time:def.time/speed};
 }
 function startBreak(hit){
-  if(hit.cell[1]===0){msg('La roca madre no se rompe',1500);return;}
+  if(hit.cell[1]===0){msg('La roca madre no se rompe',1500);return false;}
   var type=getBlock(hit.cell[0],hit.cell[1],hit.cell[2]);
   var info=breakInfo(type);
-  if(!info.ok){msg(info.reason,2000);return;}
+  if(!info.ok){msg(info.reason,2000);return false;}
   breakTarget={gx:hit.cell[0],y:hit.cell[1],gz:hit.cell[2],type:type};
   breakProg=0; breakTime=info.time; breaking=true;
   $('breakbar').style.display='block';
+  return true;
 }
 function cancelBreak(){breaking=false;breakTarget=null;breakProg=0;$('breakbar').style.display='none';$('breakfill').style.width='0%';}
 function interactBlock(cell){
@@ -1390,31 +1393,106 @@ function interactBlock(cell){
   if(type===T.CRAFT){$('craftPanel').style.display='flex';buildCraft();return true;}
   return false;
 }
-function pointerDown(e){
+// ---------------- Gestos: tap = colocar (con espera de 2 s), mantener = romper, arrastrar = girar cámara ----------------
+var HOLD_MS=350, DRAG_PX=12, PLACE_DELAY=2.0;
+var gesture=null; // {id,type,x0,y0,lastX,lastY,t0,state,repick}
+var placePreview=null; // {tx,ty,tz,type,tLeft}
+var camYaw=0, camPitch=0.5, CAM_DIST=9.5;
+// Fantasma + anillo de cuenta atrás para la colocación
+var placeGhost=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.02,1.02),new THREE.MeshBasicMaterial({transparent:true,opacity:0.45,depthWrite:false}));
+placeGhost.visible=false; scene.add(placeGhost);
+var placeRing=new THREE.Mesh(new THREE.RingGeometry(0.42,0.55,28),new THREE.MeshBasicMaterial({color:0x7dff5a,transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false}));
+placeRing.rotation.x=-Math.PI/2; placeRing.visible=false; scene.add(placeRing);
+var ghostMatCache={};
+function ghostMaterialFor(type){
+  if(ghostMatCache[type]) return ghostMatCache[type];
+  var m=matsFor(type);
+  var map=Array.isArray(m)?m[2].map:m.map;
+  var mat=new THREE.MeshBasicMaterial({map:map||null,color:map?0xffffff:0x7dff5a,transparent:true,opacity:0.45,depthWrite:false});
+  ghostMatCache[type]=mat;
+  return mat;
+}
+function cancelPlacePreview(){
+  if(!placePreview) return;
+  placePreview=null;
+  placeGhost.visible=false;
+  placeRing.visible=false;
+}
+function showPlacePreview(hit){
+  var n=hit.normal;
+  var tx=hit.cell[0]+Math.round(n.x), ty=hit.cell[1]+Math.round(n.y), tz=hit.cell[2]+Math.round(n.z);
+  if(ty<0||ty>=HEIGHT){msg('Fuera del mundo',1500);cancelPlacePreview();return;}
+  if(getBlock(tx,ty,tz)!==T.AIR){cancelPlacePreview();return;}
+  if(cellIntersectsPlayer(tx,ty,tz)){msg('Ahí estás tú, muévete',1500);cancelPlacePreview();return;}
+  if((inv[selected]||0)<=0){msg('No tienes '+BLOCKS[selected].name,1500);cancelPlacePreview();return;}
+  placePreview={tx:tx,ty:ty,tz:tz,type:selected,tLeft:PLACE_DELAY};
+  placeGhost.material=ghostMaterialFor(selected);
+  placeGhost.position.set(tx+0.5,ty+0.5,tz+0.5);
+  placeGhost.visible=true;
+  placeRing.position.set(tx+0.5,ty+1.04,tz+0.5);
+  placeRing.scale.set(1,1,1);
+  placeRing.visible=true;
+}
+function commitPlace(pv){
+  if((inv[pv.type]||0)<=0){msg('No tienes '+BLOCKS[pv.type].name,1500);return;}
+  if(getBlock(pv.tx,pv.ty,pv.tz)!==T.AIR) return;
+  if(cellIntersectsPlayer(pv.tx,pv.ty,pv.tz)) return;
+  if(Math.hypot(pv.tx+0.5-px,pv.ty+0.5-py,pv.tz+0.5-pz)>8) return;
+  placeAt(pv.tx,pv.ty,pv.tz,pv.type);
+}
+function handleTap(x,y){
+  var hit=pickBlock(x,y);
+  if(!hit){cancelPlacePreview();return;}
+  var dPlayer=Math.hypot(hit.point.x-px,hit.point.y-py,hit.point.z-pz);
+  if(dPlayer>7){msg('Muy lejos',1200);cancelPlacePreview();return;}
+  if(interactBlock(hit.cell)){cancelPlacePreview();return;}
+  showPlacePreview(hit);
+}
+function onPointerDown(e){
   if(!started) return;
   if(e.target!==canvas) return;
-  var hit=pickBlock(e.clientX,e.clientY);
-  if(!hit){cancelBreak();return;}
-  var dPlayer=Math.hypot(hit.point.x-px,hit.point.y-py,hit.point.z-pz);
-  if(dPlayer>7){msg('Muy lejos',1200);cancelBreak();return;}
-  if(mode==='place'){
-    if(interactBlock(hit.cell)) return;
-    tryPlace(hit);return;
-  }
-  startBreak(hit);
+  if(e.pointerType==='mouse'&&e.button!==0) return;
+  if(gesture) return;
+  if(canvas.setPointerCapture){try{canvas.setPointerCapture(e.pointerId);}catch(err){}}
+  gesture={id:e.pointerId,type:e.pointerType||'touch',x0:e.clientX,y0:e.clientY,lastX:e.clientX,lastY:e.clientY,t0:performance.now(),state:'pending',repick:0};
+  if(e.preventDefault) e.preventDefault();
 }
-function pointerMove(e){
-  if(!started||!breaking||!breakTarget) return;
-  var hit=pickBlock(e.clientX,e.clientY);
-  if(!hit){cancelBreak();return;}
-  if(hit.cell[0]!==breakTarget.gx||hit.cell[1]!==breakTarget.y||hit.cell[2]!==breakTarget.gz){
-    startBreak(hit);
+function onPointerMove(e){
+  if(!gesture||e.pointerId!==gesture.id) return;
+  var dx=e.clientX-gesture.lastX, dy=e.clientY-gesture.lastY;
+  gesture.lastX=e.clientX; gesture.lastY=e.clientY;
+  var total=Math.hypot(e.clientX-gesture.x0,e.clientY-gesture.y0);
+  if(total>DRAG_PX){
+    if(gesture.state!=='dragging'){
+      gesture.state='dragging';
+      if(breaking) cancelBreak();
+      cancelPlacePreview();
+    }
+    // Arrastrar a la derecha gira la vista a la derecha; arrastrar arriba mira al cielo
+    camYaw-=dx*0.005;
+    camPitch=Math.max(-0.45,Math.min(1.25,camPitch+dy*0.005));
   }
+  if(e.preventDefault) e.preventDefault();
 }
-canvas.addEventListener('pointerdown',pointerDown);
-canvas.addEventListener('pointermove',function(e){if(e.buttons>0) pointerMove(e);});
-addEventListener('pointerup',function(){if(breaking) cancelBreak();});
-addEventListener('pointercancel',function(){if(breaking) cancelBreak();});
+function onPointerUp(e){
+  if(!gesture||e.pointerId!==gesture.id) return;
+  var g=gesture; gesture=null;
+  if(g.state==='breaking'){cancelBreak();return;}
+  if(g.state==='dragging') return;
+  if(g.state==='denied') return;
+  handleTap(e.clientX,e.clientY);
+}
+function onPointerCancel(e){
+  if(!gesture||e.pointerId!==gesture.id) return;
+  gesture=null;
+  if(breaking) cancelBreak();
+}
+canvas.addEventListener('pointerdown',onPointerDown);
+canvas.addEventListener('pointermove',onPointerMove);
+canvas.addEventListener('pointerup',onPointerUp);
+canvas.addEventListener('pointercancel',onPointerCancel);
+addEventListener('pointerup',onPointerUp);
+addEventListener('pointercancel',onPointerCancel);
 
 // ---------------- Ataque con espada ----------------
 var attackCd=0, swingT=0;
@@ -1460,10 +1538,18 @@ function doAttack(){
 var fireAge={};
 var fireList=[];
 function rebuildFireList(){
+  // Escanear los datos del chunk, NO las listas de celdas expuestas: el fuego
+  // puede estar bajo tierra (celda no expuesta) y aun así debe envejecer y
+  // apagarse. 64 chunks x 4096 celdas como mucho, despreciable 1 vez/s.
   fireList=[];
   chunks.forEach(function(c){
-    var arr=c.cells[T.FIRE]; if(!arr) return;
-    for(var i=0;i<arr.length;i++) fireList.push([c.cx*CHUNK+arr[i][0],arr[i][1],c.cz*CHUNK+arr[i][2]]);
+    var d=c.data;
+    for(var i=0;i<d.length;i++){
+      if(d[i]===T.FIRE){
+        var lx=i%CHUNK, y=(i/(CHUNK*CHUNK))|0, lz=((i/CHUNK)|0)%CHUNK;
+        fireList.push([c.cx*CHUNK+lx,y,c.cz*CHUNK+lz]);
+      }
+    }
   });
 }
 function fireTick(){
@@ -1702,7 +1788,6 @@ addEventListener('resize',function(){camera.aspect=innerWidth/innerHeight;camera
 buildHotbar();
 buildRecipes();
 buildCraft();
-setMode('break');
 renderHearts();
 refreshHeldUI();
 var clock=new THREE.Clock();
@@ -1710,10 +1795,14 @@ var camPos=new THREE.Vector3(SPAWN.x,py+6,SPAWN.z+9);
 var chunkCheckTimer=0;
 function solidAtWorld(x,y,z){return isSolidType(getBlock(Math.floor(x),Math.floor(y),Math.floor(z)));}
 function updateCamera(dt){
-  // "abajo" = el jugador está por debajo de la superficie del terreno (excavando)
+  // Cámara orbital: el arrastre (táctil o mouse) cambia camYaw/camPitch;
+  // la cámara sigue al jugador en X/Y/Z, también al excavar hacia abajo
   var below=py<heightAt(Math.floor(px),Math.floor(pz))-0.5;
-  var offY=below?4.4:5.4, offZ=below?5.5:8.5;
-  var desX=px, desY=py+offY, desZ=pz+offZ;
+  var dist=below?6.5:CAM_DIST;
+  var cp=Math.cos(camPitch), sp=Math.sin(camPitch);
+  var desX=px+Math.sin(camYaw)*cp*dist;
+  var desY=py+1.1+sp*dist;
+  var desZ=pz+Math.cos(camYaw)*cp*dist;
   // Acortar el segmento cámara-jugador si un bloque lo atraviesa
   var sx=px, sy=py+1.5, sz=pz;
   var dx=desX-sx, dy=desY-sy, dz=desZ-sz;
@@ -1776,6 +1865,49 @@ function tick(dt,t){
   if(started){
     physicsStep(dt);
     lavaFireCheck(dt);
+    // Gestos: mantener quieto 350 ms -> romper; tap con espera de 2 s -> colocar
+    if(gesture&&gesture.state==='pending'){
+      var heldMs=performance.now()-gesture.t0;
+      var moved=Math.hypot(gesture.lastX-gesture.x0,gesture.lastY-gesture.y0);
+      if(heldMs>=HOLD_MS&&moved<=DRAG_PX){
+        gesture.state='breaking';
+        cancelPlacePreview();
+        var hit0=pickBlock(gesture.lastX,gesture.lastY);
+        if(!hit0){gesture.state='denied';}
+        else{
+          var d0=Math.hypot(hit0.point.x-px,hit0.point.y-py,hit0.point.z-pz);
+          if(d0>7){msg('Muy lejos',1200);gesture.state='denied';}
+          else if(!startBreak(hit0)){gesture.state='denied';}
+        }
+      }
+    }
+    // Re-apuntar mientras se rompe (por si el jugador se mueve con el joystick)
+    if(gesture&&gesture.state==='breaking'&&breaking){
+      gesture.repick-=dt;
+      if(gesture.repick<=0){
+        gesture.repick=0.15;
+        var hit1=pickBlock(gesture.lastX,gesture.lastY);
+        if(!hit1){cancelBreak();}
+        else if(hit1.cell[0]!==breakTarget.gx||hit1.cell[1]!==breakTarget.y||hit1.cell[2]!==breakTarget.gz){
+          if(!startBreak(hit1)){gesture.state='denied';cancelBreak();}
+        }
+      }
+    }
+    // Cuenta atrás de colocación (2 s con fantasma + anillo que se achica)
+    if(placePreview){
+      if(selected!==placePreview.type){cancelPlacePreview();}
+      else if(getBlock(placePreview.tx,placePreview.ty,placePreview.tz)!==T.AIR){cancelPlacePreview();}
+      else{
+        placePreview.tLeft-=dt;
+        var rs=Math.max(0.02,placePreview.tLeft/PLACE_DELAY);
+        placeRing.scale.set(rs,rs,1);
+        placeGhost.material.opacity=0.35+0.15*Math.sin(t*6);
+        if(placePreview.tLeft<=0){
+          var pv=placePreview; cancelPlacePreview();
+          commitPlace(pv);
+        }
+      }
+    }
     furnaceTick(dt);
     enemyTick(dt);
     updateEnemies(dt,t);
@@ -1868,13 +2000,21 @@ window.__ROBO={
   get pz(){return pz;}, set pz(v){pz=v;}, get vy(){return vy;}, set vy(v){vy=v;},
   get health(){return health;}, set health(v){health=v;renderHearts();},
   get dayT(){return dayT;}, set dayT(v){dayT=v;},
-  get dayCount(){return dayCount;}, get mode(){return mode;}, setMode:setMode,
+  get dayCount(){return dayCount;},
   get held(){return held;}, equipTool:equipTool, get inv(){return inv;},
   get started(){return started;}, set started(v){started=v;},
   doAttack:doAttack, die:die, fireTick:fireTick, furnaceTick:furnaceTick,
-  doBreak:doBreak, tryPlace:tryPlace, get keys(){return keys;}, get joy(){return joy;},
+  doBreak:doBreak, tryPlace:tryPlace, placeAt:placeAt, get keys(){return keys;}, get joy(){return joy;},
   get playerObj(){return player;},
   get camera(){return camera;}, get camPos(){return camPos;},
+  get camYaw(){return camYaw;}, set camYaw(v){camYaw=v;},
+  get camPitch(){return camPitch;}, set camPitch(v){camPitch=v;},
+  get placePreview(){return placePreview;}, get gesture(){return gesture;},
+  get breaking(){return breaking;}, get breakTarget(){return breakTarget;},
+  get grounded(){return grounded;}, jump:doJump, supportAt:supportAt,
+  cancelPlacePreview:cancelPlacePreview, showPlacePreview:showPlacePreview,
+  handleTap:handleTap, pickAt:pickBlock,
+  get selected(){return selected;}, set selected(v){selected=v;},
   tick:tick, groundAt:groundAt, inWaterAt:inWaterAt, nightNow:nightNow,
   get lavaCache(){return lavaCache;}, get fireList(){return fireList;},
   get typeMeshes(){return typeMeshes;}, get water(){return water;},
