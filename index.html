@@ -79,9 +79,9 @@ if(!window.THREE){showError('No cargó el motor 3D. Recarga la página.');return
 var SHADOWS=!/[?&]noshadow/.test(location.search);
 
 // ---------------- Constantes ----------------
-var CHUNK=16, HEIGHT=16, WATER_Y=3.05, CHUNK_R=3;
+var CHUNK=16, HEIGHT=16, WATER_Y=3.0, CHUNK_R=3; // superficie del agua = parte superior de los bloques de agua (y=2)
 var T={AIR:0,GRASS:1,DIRT:2,STONE:3,SAND:4,WOOD:5,LEAVES:6,IRON:7,GOLD:8,DIAMOND:9,COBBLE:10,POLISHED:11,BRICK:12,LAVA:13,FIRE:14,
-  COAL_ORE:26,CRAFT:16,FURNACE:17,CHEST:18,TORCH:19};
+  COAL_ORE:26,CRAFT:16,FURNACE:17,CHEST:18,TORCH:19,WATER:31};
 var I={COAL:15,ROTTEN:20,BONE:21,GUNPOWDER:22,LEATHER:23,IRON_INGOT:24,GOLD_INGOT:25,PORK:27,BEEF:28,WOOL:29,FEATHER:30};
 var ITEM_NAME={}; ITEM_NAME[I.COAL]='Carbón'; ITEM_NAME[I.ROTTEN]='Carne podrida'; ITEM_NAME[I.BONE]='Hueso';
 ITEM_NAME[I.GUNPOWDER]='Pólvora'; ITEM_NAME[I.LEATHER]='Cuero'; ITEM_NAME[I.IRON_INGOT]='Lingote de hierro';
@@ -111,6 +111,7 @@ BLOCKS[T.POLISHED]={name:'Piedra pulida',solid:true,opaque:true,  need:1, time:1
 BLOCKS[T.BRICK]  ={name:'Ladrillo',     solid:true, opaque:true,  need:1, time:1.0, gives:T.BRICK, cat:'pick'};
 BLOCKS[T.LAVA]   ={name:'Lava',         solid:false,opaque:true,  need:3, time:1.5, gives:T.LAVA, cat:'pick'};
 BLOCKS[T.FIRE]   ={name:'Fuego',        solid:false,opaque:false, need:0, time:0.3, gives:T.FIRE, cat:'none'};
+BLOCKS[T.WATER]  ={name:'Agua',         solid:false,opaque:false, need:99,time:999, gives:T.WATER, cat:'none'};
 BLOCKS[T.COAL_ORE]={name:'Mineral de carbón',solid:true,opaque:true,need:1,time:1.1,gives:I.COAL, cat:'pick'};
 BLOCKS[T.CRAFT]  ={name:'Mesa de crafteo',solid:true,opaque:true, need:0, time:0.9, gives:T.CRAFT, cat:'axe'};
 BLOCKS[T.FURNACE]={name:'Horno',        solid:true, opaque:true,  need:1, time:1.2, gives:T.FURNACE, cat:'pick'};
@@ -154,13 +155,30 @@ function distPool(gx,gz){
   }
   return d;
 }
-function heightAt(gx,gz){
+// Altura cruda por ruido (2..8), sin tallar. La cubeta del lago y la poza
+// de lava se tallan en heightAt. La superficie del agua está en WATER_Y=3.0
+// y el pasto circundante siempre queda por encima (h>=4): la altura final
+// NUNCA es 3, así el agua nunca cubre pasto a su misma altura.
+function rawHeight(gx,gz){
   var n=vnoise(gx*0.08,gz*0.08)*0.65+vnoise(gx*0.22+31,gz*0.22+17)*0.35;
   var h=2+Math.floor(n*7);
-  var d=distPool(gx,gz);
-  if(d<0.8) h=2;
-  else if(d<2.5) h=Math.min(h,4);
   if(Math.hypot(gx-SPAWN.x,gz-SPAWN.z)<5) h=Math.max(h,5);
+  return h;
+}
+function nearLakeRaw(gx,gz){
+  for(var ox=-2;ox<=2;ox++)for(var oz=-2;oz<=2;oz++){
+    if(ox===0&&oz===0) continue;
+    if(rawHeight(gx+ox,gz+oz)<=2) return true;
+  }
+  return false;
+}
+function heightAt(gx,gz){
+  var d=distPool(gx,gz);
+  if(d<0.8) return 1; // fondo de la poza de lava (lava en y=1, borde y=2)
+  var h=rawHeight(gx,gz);
+  if(d<2.5) return h<=2?2:4; // borde de la poza: piedra, nunca h=3
+  if(h<=2) return 1; // fondo del lago: 2 bloques bajo la superficie del agua
+  if(h===3) return nearLakeRaw(gx,gz)?2:4; // orilla de arena (h=2) o tierra firme (h=4)
   return h;
 }
 
@@ -274,6 +292,7 @@ function matsFor(type){
     case T.COBBLE: return lam(TEX.cobble.tex);
     case T.POLISHED: return lam(TEX.polished.tex);
     case T.BRICK: return lam(TEX.brick.tex);
+    case T.WATER: return new THREE.MeshPhongMaterial({color:0x2f7fd0,transparent:true,opacity:0.7,shininess:220,specular:0xeaf6ff,bumpMap:TEX.waterBump,bumpScale:0.6});
     case T.LAVA: return new THREE.MeshBasicMaterial({map:TEX.lava.tex});
     case T.FIRE: return new THREE.MeshBasicMaterial({map:TEX.fire.tex,transparent:true,side:THREE.DoubleSide,depthWrite:false});
     case T.COAL_ORE: return lam(TEX.coal.tex);
@@ -289,6 +308,7 @@ CAP[T.GRASS]=9000; CAP[T.DIRT]=30000; CAP[T.STONE]=40000; CAP[T.SAND]=9000; CAP[
 CAP[T.LEAVES]=8000; CAP[T.IRON]=1500; CAP[T.GOLD]=1500; CAP[T.DIAMOND]=1500; CAP[T.COBBLE]=20000;
 CAP[T.POLISHED]=20000; CAP[T.BRICK]=20000; CAP[T.LAVA]=1200; CAP[T.FIRE]=800;
 CAP[T.COAL_ORE]=2000; CAP[T.CRAFT]=600; CAP[T.FURNACE]=600; CAP[T.CHEST]=600; CAP[T.TORCH]=800;
+CAP[T.WATER]=9000;
 
 // ---------------- Mundo por chunks (infinito) ----------------
 var chunks=new Map();
@@ -307,8 +327,8 @@ function setBlockRaw(gx,y,gz,t){
   var c=getChunk(cx,cz); if(!c) return false;
   c.data[cidx(gx-cx*CHUNK,y,gz-cz*CHUNK)]=t; return true;
 }
-function isSolidType(t){return t!==T.AIR && t!==T.FIRE && t!==T.LAVA && t!==T.TORCH;}
-function isOpaqueType(t){return t!==T.AIR && t!==T.FIRE && t!==T.TORCH;}
+function isSolidType(t){return t!==T.AIR && t!==T.FIRE && t!==T.LAVA && t!==T.TORCH && t!==T.WATER;}
+function isOpaqueType(t){return t!==T.AIR && t!==T.FIRE && t!==T.TORCH && t!==T.WATER;}
 function exposedAt(gx,y,gz){
   return !isOpaqueType(getBlock(gx+1,y,gz))||!isOpaqueType(getBlock(gx-1,y,gz))||
          !isOpaqueType(getBlock(gx,y+1,gz))||!isOpaqueType(getBlock(gx,y-1,gz))||
@@ -328,8 +348,16 @@ function genChunk(cx,cz){
       else { t=T.STONE; }
       c.data[cidx(lx,y,lz)]=t;
     }
-    if(d<0) c.data[cidx(lx,2,lz)]=T.LAVA;
-    if(h<=2) c.waterCols.push([gx,gz]);
+    if(d<0) c.data[cidx(lx,1,lz)]=T.LAVA;
+    if(h<=2){
+      c.waterCols.push([gx,gz]);
+      // Cubeta de agua: el agua solo existe dentro del lago/orilla, nunca
+      // sobre pasto. Superficie en y=3.0 (WATER_Y); fondo del lago a y=1.
+      if(d>=2.5){
+        if(h===1){ c.data[cidx(lx,1,lz)]=T.WATER; c.data[cidx(lx,2,lz)]=T.WATER; }
+        else { c.data[cidx(lx,2,lz)]=T.WATER; }
+      }
+    }
   }
   // Minerales (determinista por posición)
   for(var ox=0;ox<CHUNK;ox++)for(var oz=0;oz<CHUNK;oz++)for(var oy=1;oy<HEIGHT;oy++){
@@ -524,7 +552,7 @@ function buildTypeMesh(type,cap){
   var mesh=new THREE.InstancedMesh(geo,matsFor(type),cap);
   mesh.count=0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled=false; mesh.userData.type=type; mesh.userData.cells=[];
-  if(SHADOWS&&type!==T.FIRE&&type!==T.TORCH){mesh.castShadow=true;mesh.receiveShadow=true;}
+  if(SHADOWS&&type!==T.FIRE&&type!==T.TORCH&&type!==T.WATER){mesh.castShadow=true;mesh.receiveShadow=true;}
   scene.add(mesh); typeMeshes[type]=mesh; return mesh;
 }
 function rebuildType(type){
@@ -555,29 +583,14 @@ function rebuildAffected(gx,y,gz,extraTypes){
   (extraTypes||[]).forEach(function(t){set[t]=true;});
   Object.keys(set).forEach(function(k){rebuildType(parseInt(k,10));});
 }
-for(var _t=1;_t<=26;_t++){if(_t===15||(_t>=20&&_t<=25)) continue;buildTypeMesh(_t,CAP[_t]||600);}
+for(var _t=1;_t<=31;_t++){if(_t===15||(_t>=20&&_t<=25)||(_t>=27&&_t<=30)) continue;buildTypeMesh(_t,CAP[_t]||600);}
 
-// ---------------- Agua con reflejos ----------------
-var waterGeo, waterBase;
-var water=(function(){
-  var geo=new THREE.PlaneGeometry(96,96,24,24);
-  geo.rotateX(-Math.PI/2);
-  waterGeo=geo;
-  waterBase=geo.attributes.position.array.slice();
-  var mat=new THREE.MeshPhongMaterial({color:0x2f7fd0,transparent:true,opacity:0.68,shininess:220,specular:0xeaf6ff,
-    bumpMap:TEX.waterBump,bumpScale:0.6});
-  var m=new THREE.Mesh(geo,mat);
-  m.position.set(0,WATER_Y,0); m.frustumCulled=false;
-  scene.add(m); return m;
-})();
-function animWater(t){
-  var pos=waterGeo.attributes.position;
-  for(var i=0;i<pos.count;i++){
-    var bx=waterBase[i*3], bz=waterBase[i*3+2];
-    pos.array[i*3+1]=Math.sin(bx*0.45+t*1.4)*0.09+Math.cos(bz*0.4+t*1.0)*0.09+Math.sin((bx+bz)*0.22+t*0.7)*0.05;
-  }
-  pos.needsUpdate=true;
-  waterGeo.computeVertexNormals();
+// ---------------- Agua: bloques (contenida en la cubeta) ----------------
+// El agua ya NO es un plano único que seguía al jugador: ese plano cubría
+// de agua todo el terreno bajo de su misma altura (pasto incluido) y hasta
+// la poza de lava. Ahora el agua son bloques T.WATER que solo existen en
+// las columnas de lago/orilla (ver genChunk), con superficie en WATER_Y=3.0.
+function animWater(){
   TEX.waterBump.offset.x+=0.002; TEX.waterBump.offset.y+=0.0012;
 }
 
@@ -894,7 +907,9 @@ function groundAt(x,z){
   return 0;
 }
 function inWaterAt(x,y,z){
-  return y<WATER_Y&&groundAt(x,z)<=2;
+  // Dentro de un bloque de agua (pies o cintura): el agua son bloques, no un plano
+  var gx=Math.floor(x), gz=Math.floor(z);
+  return getBlock(gx,Math.floor(y),gz)===T.WATER||getBlock(gx,Math.floor(y+1.0),gz)===T.WATER;
 }
 function blockAtFeet(){
   return getBlock(Math.floor(px),Math.floor(py+0.3),Math.floor(pz));
@@ -1340,9 +1355,10 @@ function doBreak(cell){
   }
   refreshHotbar();
 }
+function isReplaceable(t){return t===T.AIR||t===T.WATER;} // en el agua sí se puede construir
 function placeAt(tx,ty,tz,type){
   if(ty<0||ty>=HEIGHT) return false;
-  if(getBlock(tx,ty,tz)!==T.AIR) return false;
+  if(!isReplaceable(getBlock(tx,ty,tz))) return false;
   if(cellIntersectsPlayer(tx,ty,tz)) return false;
   if((inv[type]||0)<=0) return false;
   inv[type]--;
@@ -1356,12 +1372,13 @@ function tryPlace(hit){
   var n=hit.normal;
   var tx=hit.cell[0]+Math.round(n.x), ty=hit.cell[1]+Math.round(n.y), tz=hit.cell[2]+Math.round(n.z);
   if(ty<0||ty>=HEIGHT){msg('Fuera del mundo',1500);return false;}
-  if(getBlock(tx,ty,tz)!==T.AIR){msg('Ahí ya hay un bloque',1500);return false;}
+  if(!isReplaceable(getBlock(tx,ty,tz))){msg('Ahí ya hay un bloque',1500);return false;}
   if(cellIntersectsPlayer(tx,ty,tz)){msg('Ahí estás tú, muévete',1500);return false;}
   if((inv[selected]||0)<=0){msg('No tienes '+BLOCKS[selected].name,1500);return false;}
   return placeAt(tx,ty,tz,selected);
 }
 function breakInfo(type){
+  if(type===T.WATER) return {ok:false,reason:'El agua no se rompe'};
   var def=BLOCKS[type];
   var speed=TIERS[held.tier].speed;
   if(held.kind==='axe'&&def.cat==='axe') speed*=2.2;
@@ -1422,7 +1439,7 @@ function showPlacePreview(hit){
   var n=hit.normal;
   var tx=hit.cell[0]+Math.round(n.x), ty=hit.cell[1]+Math.round(n.y), tz=hit.cell[2]+Math.round(n.z);
   if(ty<0||ty>=HEIGHT){msg('Fuera del mundo',1500);cancelPlacePreview();return;}
-  if(getBlock(tx,ty,tz)!==T.AIR){cancelPlacePreview();return;}
+  if(!isReplaceable(getBlock(tx,ty,tz))){cancelPlacePreview();return;}
   if(cellIntersectsPlayer(tx,ty,tz)){msg('Ahí estás tú, muévete',1500);cancelPlacePreview();return;}
   if((inv[selected]||0)<=0){msg('No tienes '+BLOCKS[selected].name,1500);cancelPlacePreview();return;}
   placePreview={tx:tx,ty:ty,tz:tz,type:selected,tLeft:PLACE_DELAY};
@@ -1435,7 +1452,7 @@ function showPlacePreview(hit){
 }
 function commitPlace(pv){
   if((inv[pv.type]||0)<=0){msg('No tienes '+BLOCKS[pv.type].name,1500);return;}
-  if(getBlock(pv.tx,pv.ty,pv.tz)!==T.AIR) return;
+  if(!isReplaceable(getBlock(pv.tx,pv.ty,pv.tz))) return;
   if(cellIntersectsPlayer(pv.tx,pv.ty,pv.tz)) return;
   if(Math.hypot(pv.tx+0.5-px,pv.ty+0.5-py,pv.tz+0.5-pz)>8) return;
   placeAt(pv.tx,pv.ty,pv.tz,pv.type);
@@ -1857,11 +1874,9 @@ function tick(dt,t){
     f.position.set(nx,2.35+Math.sin(t*2+u.a)*0.15,nz);
     f.rotation.y=-(u.a+Math.PI/2);
   });
-  // Cielo, agua y estrellas siguen al jugador
+  // Cielo y estrellas siguen al jugador (el agua son bloques, no un plano)
   skyDome.position.set(px,0,pz);
   stars.position.set(px,0,pz);
-  water.position.x=Math.round(px);
-  water.position.z=Math.round(pz);
   if(started){
     physicsStep(dt);
     lavaFireCheck(dt);
@@ -1896,7 +1911,7 @@ function tick(dt,t){
     // Cuenta atrás de colocación (2 s con fantasma + anillo que se achica)
     if(placePreview){
       if(selected!==placePreview.type){cancelPlacePreview();}
-      else if(getBlock(placePreview.tx,placePreview.ty,placePreview.tz)!==T.AIR){cancelPlacePreview();}
+      else if(!isReplaceable(getBlock(placePreview.tx,placePreview.ty,placePreview.tz))){cancelPlacePreview();}
       else{
         placePreview.tLeft-=dt;
         var rs=Math.max(0.02,placePreview.tLeft/PLACE_DELAY);
@@ -2017,7 +2032,8 @@ window.__ROBO={
   get selected(){return selected;}, set selected(v){selected=v;},
   tick:tick, groundAt:groundAt, inWaterAt:inWaterAt, nightNow:nightNow,
   get lavaCache(){return lavaCache;}, get fireList(){return fireList;},
-  get typeMeshes(){return typeMeshes;}, get water(){return water;},
+  get typeMeshes(){return typeMeshes;}, get waterMesh(){return typeMeshes[T.WATER];},
+  get WATER_Y(){return WATER_Y;}, rawHeight:rawHeight,
   openFurnace:openFurnace, openChest:openChest, nearCraftingTable:nearCraftingTable,
   buildCraft:buildCraft, get RECIPES(){return RECIPES;}, canAfford:canAfford,
   get armorKind(){return armorKind;}, get furnaceStates(){return furnaceStates;},
