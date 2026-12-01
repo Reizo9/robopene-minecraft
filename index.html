@@ -21,7 +21,7 @@
   .cell.sel{border-color:#ffe45e;box-shadow:0 0 8px #ffe45e}
   .cell.dim{opacity:.32;filter:grayscale(1)}
   .cell .n{position:absolute;right:2px;bottom:1px;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000}
-  .cell .t{position:absolute;left:2px;top:1px;font-size:9px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000;max-width:42px;overflow:hidden;white-space:nowrap}
+  .cell .t{position:absolute;left:2px;top:1px;font-size:8px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000;max-width:42px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   #stick{position:fixed;left:18px;bottom:18px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);z-index:6}
   #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.75)}
   #jump{position:fixed;bottom:28px;right:18px;width:76px;height:76px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(80,160,255,.75);color:#fff;font-weight:900;font-size:15px;z-index:6}
@@ -46,7 +46,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><span class="pill">🤖 ROBOPENE</span><span class="pill" id="hearts">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</span><span class="pill" id="dayPill">☀️ Día 1</span><span class="pill">🛠️ <span id="heldName">Mano</span></span></div>
-<div id="topbtns"><button class="tbtn" id="craftBtn">⚒️ Crafteo</button></div>
+<div id="topbtns"><button class="tbtn" id="helpBtn">❓ Ayuda</button><button class="tbtn" id="craftBtn">⚒️ Crafteo</button></div>
 <div id="hotbar"></div>
 <div id="msg"></div>
 <div id="breakbar"><div id="breakfill"></div></div>
@@ -55,6 +55,10 @@
 <button id="attack">⚔️<br>ATACAR</button>
 <div id="burn"></div>
 <div class="modal" id="craftPanel"><div class="box"><h2>⚒️ Crafteo</h2><div id="recipes"></div><button class="mclose" id="craftClose">Cerrar</button></div></div>
+<div class="modal" id="helpPanel"><div class="box"><h2>❓ Cómo se juega</h2><p style="line-height:1.6"><b>Mover:</b> joystick o WASD &nbsp;•&nbsp; <b>Saltar:</b> botón azul o Espacio<br><br>
+<b>Toca para poner (espera 2 s), mantén para romper, arrastra para girar la cámara.</b><br>
+Al tocar un bloque aparece el fantasma y el anillo: si pasan 2 segundos, el bloque se pone solo; si lo mantienes quieto ~350 ms, lo rompes; si arrastras, giras la cámara para ver a todos lados y hasta el cielo.<br><br>
+<b>Atacar:</b> botón rojo ⚔️ o tecla F &nbsp;•&nbsp; <b>Crafteo:</b> botón ⚒️ &nbsp;•&nbsp; <b>Horno:</b> toca un horno para fundir mineral.</p><button class="mclose" id="helpClose">Cerrar</button></div></div>
 <div class="modal" id="furnacePanel"><div class="box"><h2>🔥 Horno</h2><div id="furnaceBody"></div><button class="mclose" id="furnaceClose">Cerrar</button></div></div>
 <div class="modal" id="chestPanel"><div class="box"><h2>📦 Cofre</h2><div id="chestBody"></div><button class="mclose" id="chestClose">Cerrar</button></div></div>
 <div id="start"><div>
@@ -118,6 +122,15 @@ BLOCKS[T.FURNACE]={name:'Horno',        solid:true, opaque:true,  need:1, time:1
 BLOCKS[T.CHEST]  ={name:'Cofre',        solid:true, opaque:true,  need:0, time:0.9, gives:T.CHEST, cat:'axe'};
 BLOCKS[T.TORCH]  ={name:'Antorcha',     solid:false,opaque:false, need:0, time:0.2, gives:T.TORCH, cat:'none'};
 var HOTBAR=[T.GRASS,T.DIRT,T.COBBLE,T.POLISHED,T.BRICK,T.SAND,T.WOOD,T.LEAVES,T.COAL_ORE,T.IRON,T.GOLD,T.DIAMOND,T.TORCH,T.CRAFT,T.FURNACE,T.CHEST,T.LAVA,T.FIRE];
+// Etiquetas cortas de la hotbar (máx 8 caracteres): en 390 px los nombres
+// largos ("Mineral de hierro", "Piedra pulida") se truncaban o se encimaban.
+var SHORT={};
+SHORT[T.GRASS]='Pasto'; SHORT[T.DIRT]='Tierra'; SHORT[T.COBBLE]='Adoquín';
+SHORT[T.POLISHED]='Pulida'; SHORT[T.BRICK]='Ladrillo'; SHORT[T.SAND]='Arena';
+SHORT[T.WOOD]='Madera'; SHORT[T.LEAVES]='Hojas'; SHORT[T.COAL_ORE]='Carbón';
+SHORT[T.IRON]='Hierro'; SHORT[T.GOLD]='Oro'; SHORT[T.DIAMOND]='Diamante';
+SHORT[T.TORCH]='Antorcha'; SHORT[T.CRAFT]='Mesa'; SHORT[T.FURNACE]='Horno';
+SHORT[T.CHEST]='Cofre'; SHORT[T.LAVA]='Lava'; SHORT[T.FIRE]='Fuego';
 var SPAWN={x:8.5,z:8.5};
 
 // ---------------- RNG / ruido ----------------
@@ -156,29 +169,66 @@ function distPool(gx,gz){
   return d;
 }
 // Altura cruda por ruido (2..8), sin tallar. La cubeta del lago y la poza
-// de lava se tallan en heightAt. La superficie del agua está en WATER_Y=3.0
-// y el pasto circundante siempre queda por encima (h>=4): la altura final
-// NUNCA es 3, así el agua nunca cubre pasto a su misma altura.
+// de lava se tallan en heightAt. La superficie del agua está en WATER_Y=3.0.
+// La altura final puede ser 3 solo para arena de playa o piedra del borde
+// de lava; el pasto nunca queda a h=3, así el agua nunca cubre pasto.
 function rawHeight(gx,gz){
   var n=vnoise(gx*0.08,gz*0.08)*0.65+vnoise(gx*0.22+31,gz*0.22+17)*0.35;
   var h=2+Math.floor(n*7);
   if(Math.hypot(gx-SPAWN.x,gz-SPAWN.z)<5) h=Math.max(h,5);
   return h;
 }
-function nearLakeRaw(gx,gz){
-  for(var ox=-2;ox<=2;ox++)for(var oz=-2;oz<=2;oz++){
-    if(ox===0&&oz===0) continue;
-    if(rawHeight(gx+ox,gz+oz)<=2) return true;
+// Campo del lago (v5): multi-octava suave para que el lago sea un blob
+// grande e irregular, no un rectángulo. Con el ruido viejo (una sola octava
+// de baja frecuencia) los bordes salían rectos y largos.
+function lakeField(gx,gz){
+  return vnoise(gx*0.08+7.3,gz*0.08+3.1)*0.65
+       + vnoise(gx*0.22+21.7,gz*0.22+13.9)*0.15
+       + vnoise(gx*0.04+41.2,gz*0.04+9.4)*0.2;
+}
+function inLake(gx,gz){
+  if(Math.hypot(gx-SPAWN.x,gz-SPAWN.z)<7) return false; // el spawn queda seco
+  return lakeField(gx,gz)<0.35;
+}
+// Distancia de Chebyshev a la celda de lago más cercana (0 dentro, 99 lejos)
+function lakeDist(gx,gz){
+  if(inLake(gx,gz)) return 0;
+  for(var r=1;r<=2;r++){
+    for(var ox=-r;ox<=r;ox++)for(var oz=-r;oz<=r;oz++){
+      if(Math.max(Math.abs(ox),Math.abs(oz))!==r) continue;
+      if(inLake(gx+ox,gz+oz)) return r;
+    }
   }
-  return false;
+  return 99;
+}
+// 1 si la celda de lago tiene algún vecino de 8 que no es lago (orilla), 99 si es interior
+function shoreDist(gx,gz){
+  for(var ox=-1;ox<=1;ox++)for(var oz=-1;oz<=1;oz++){
+    if(ox===0&&oz===0) continue;
+    if(!inLake(gx+ox,gz+oz)) return 1;
+  }
+  return 99;
+}
+// Altura de la playa de arena en pendiente: 3 pegada al agua, 4 un paso más
+// afuera. null si no hay playa (lejos del lago, o colina alta que se deja
+// como risco). Antes la arena quedaba sumergida (h=2) e invisible bajo el
+// agua semitransparente; ahora la orilla se ve.
+function beachH(gx,gz){
+  var ld=lakeDist(gx,gz);
+  if(ld===99||ld===0) return null;
+  if(rawHeight(gx,gz)>6) return null;
+  return ld===1?3:4;
 }
 function heightAt(gx,gz){
   var d=distPool(gx,gz);
-  if(d<0.8) return 1; // fondo de la poza de lava (lava en y=1, borde y=2)
+  if(d<0.8) return 1; // fondo de la poza de lava
+  if(d<1.6) return 2; // borde interior de la poza: piedra a nivel de la lava
+  if(d<2.8) return 3; // borde exterior de la poza: piedra un bloque arriba
   var h=rawHeight(gx,gz);
-  if(d<2.5) return h<=2?2:4; // borde de la poza: piedra, nunca h=3
-  if(h<=2) return 1; // fondo del lago: 2 bloques bajo la superficie del agua
-  if(h===3) return nearLakeRaw(gx,gz)?2:4; // orilla de arena (h=2) o tierra firme (h=4)
+  if(inLake(gx,gz)) return shoreDist(gx,gz)<=1?2:1; // somero en orilla, hondo dentro
+  var bh=beachH(gx,gz);
+  if(bh!==null) return bh; // playa de arena en pendiente
+  if(h===3) return 4; // el pasto nunca queda a h=3
   return h;
 }
 
@@ -337,31 +387,36 @@ function exposedAt(gx,y,gz){
 function genChunk(cx,cz){
   var c={cx:cx,cz:cz,data:new Uint8Array(CHUNK*HEIGHT*CHUNK),cells:{},waterCols:[],animalsDone:false};
   var rngC=mulberry32((cx*73856093)^(cz*19349663)^1337);
+  var heights=new Uint8Array(CHUNK*CHUNK);
   for(var lx=0;lx<CHUNK;lx++)for(var lz=0;lz<CHUNK;lz++){
     var gx=cx*CHUNK+lx, gz=cz*CHUNK+lz;
     var h=heightAt(gx,gz), d=distPool(gx,gz);
+    heights[lx*CHUNK+lz]=h;
+    var beach=beachH(gx,gz)!==null;
     for(var y=0;y<h;y++){
       var t;
       if(d<0){ t=T.STONE; }
-      else if(y===h-1){ t=(d<2.5)?T.STONE:((h<=2)?T.SAND:T.GRASS); }
+      else if(y===h-1){ t=(d<2.8)?T.STONE:((h<=2||beach)?T.SAND:T.GRASS); }
       else if(y>=h-3){ t=T.DIRT; }
       else { t=T.STONE; }
       c.data[cidx(lx,y,lz)]=t;
     }
     if(d<0) c.data[cidx(lx,1,lz)]=T.LAVA;
-    if(h<=2){
+    if(h<=2&&d>=2.8&&inLake(gx,gz)){
       c.waterCols.push([gx,gz]);
-      // Cubeta de agua: el agua solo existe dentro del lago/orilla, nunca
-      // sobre pasto. Superficie en y=3.0 (WATER_Y); fondo del lago a y=1.
-      if(d>=2.5){
-        if(h===1){ c.data[cidx(lx,1,lz)]=T.WATER; c.data[cidx(lx,2,lz)]=T.WATER; }
-        else { c.data[cidx(lx,2,lz)]=T.WATER; }
-      }
+      // Cubeta de agua: el agua solo existe dentro del lago, nunca
+      // sobre pasto ni en la poza de lava. Superficie en y=3.0 (WATER_Y);
+      // fondo hondo a y=1 (agua y=1,2), somero a y=2 (agua y=2).
+      if(h===1){ c.data[cidx(lx,1,lz)]=T.WATER; c.data[cidx(lx,2,lz)]=T.WATER; }
+      else { c.data[cidx(lx,2,lz)]=T.WATER; }
     }
   }
-  // Minerales (determinista por posición)
+  // Minerales (determinista por posición). Nunca en el bloque superior de
+  // la columna: la piedra del borde de la poza de lava debe verse como
+  // piedra, no como mena expuesta.
   for(var ox=0;ox<CHUNK;ox++)for(var oz=0;oz<CHUNK;oz++)for(var oy=1;oy<HEIGHT;oy++){
     var gx2=cx*CHUNK+ox, gz2=cz*CHUNK+oz;
+    if(oy>=heights[ox*CHUNK+oz]-1) continue;
     if(c.data[cidx(ox,oy,oz)]!==T.STONE) continue;
     var r=hash3(gx2,oy,gz2);
     if(r<0.08) c.data[cidx(ox,oy,oz)]=T.COAL_ORE;
@@ -398,6 +453,7 @@ function genChunk(cx,cz){
       var placed=0, guard=0;
       while(placed<w[1]&&guard<300){guard++;
         var fx=cx*CHUNK+Math.floor(rngC()*CHUNK), fz=cz*CHUNK+Math.floor(rngC()*CHUNK), fy=1+Math.floor(rngC()*6);
+        if(fy>=heights[(fx-cx*CHUNK)*CHUNK+(fz-cz*CHUNK)]-1) continue;
         if(c.data[cidx(fx-cx*CHUNK,fy,fz-cz*CHUNK)]===T.STONE){c.data[cidx(fx-cx*CHUNK,fy,fz-cz*CHUNK)]=w[0];placed++;}
       }
     });
@@ -477,18 +533,22 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 renderer.setSize(innerWidth,innerHeight);
 if(SHADOWS){
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 }
-var hemi=new THREE.HemisphereLight(0xbfd9ff,0x8a7a5a,0.85); scene.add(hemi);
+var hemi=new THREE.HemisphereLight(0xbfd9ff,0x8a7a5a,0.95); scene.add(hemi);
 var sunLight=new THREE.DirectionalLight(0xfff2c0,1.15);
 sunLight.position.set(30,42,15); scene.add(sunLight); scene.add(sunLight.target);
 if(SHADOWS){
   sunLight.castShadow=true;
-  sunLight.shadow.mapSize.set(512,512);
-  sunLight.shadow.camera.left=-28; sunLight.shadow.camera.right=28;
-  sunLight.shadow.camera.top=28; sunLight.shadow.camera.bottom=-28;
+  // v5: mapa 1024 (antes 512) + normalBias 0.04 para quitar el acne diagonal
+  // que se veía como cuñas en los bordes de los escalones de pasto; frustum
+  // más cerrado (±24) para que cada texel cubra menos mundo.
+  sunLight.shadow.mapSize.set(1024,1024);
+  sunLight.shadow.camera.left=-24; sunLight.shadow.camera.right=24;
+  sunLight.shadow.camera.top=24; sunLight.shadow.camera.bottom=-24;
   sunLight.shadow.camera.near=1; sunLight.shadow.camera.far=160;
-  sunLight.shadow.bias=-0.0015;
+  sunLight.shadow.bias=-0.0002;
+  sunLight.shadow.normalBias=0.04;
 }
 // Cielo con degradado (se regenera con la hora del día)
 var skyCanvas=document.createElement('canvas'); skyCanvas.width=4; skyCanvas.height=256;
@@ -1092,7 +1152,7 @@ function buildHotbar(){
   HOTBAR.forEach(function(type){
     var d=document.createElement('div');
     d.className='cell'; d.style.backgroundImage='url('+iconFor(type)+')';
-    d.innerHTML='<span class="t">'+BLOCKS[type].name+'</span><span class="n"></span>';
+    d.innerHTML='<span class="t">'+(SHORT[type]||BLOCKS[type].name)+'</span><span class="n"></span>';
     d.addEventListener('click',function(){
       if((inv[type]||0)>0){selected=type;refreshHotbar();}
       else msg('No tienes '+BLOCKS[type].name,1500);
@@ -1217,6 +1277,8 @@ function refreshCraft(){
 }
 $('craftBtn').addEventListener('click',function(){$('craftPanel').style.display='flex';buildCraft();});
 $('craftClose').addEventListener('click',function(){$('craftPanel').style.display='none';});
+$('helpBtn').addEventListener('click',function(){$('helpPanel').style.display='flex';});
+$('helpClose').addEventListener('click',function(){$('helpPanel').style.display='none';});
 
 // ---------------- Horno ----------------
 var furnaceStates={}; // "x,y,z" -> {queue:[{out,left}], }
@@ -2034,6 +2096,7 @@ window.__ROBO={
   get lavaCache(){return lavaCache;}, get fireList(){return fireList;},
   get typeMeshes(){return typeMeshes;}, get waterMesh(){return typeMeshes[T.WATER];},
   get WATER_Y(){return WATER_Y;}, rawHeight:rawHeight,
+  lakeField:lakeField, inLake:inLake, beachH:beachH, lakeDist:lakeDist, shoreDist:shoreDist,
   openFurnace:openFurnace, openChest:openChest, nearCraftingTable:nearCraftingTable,
   buildCraft:buildCraft, get RECIPES(){return RECIPES;}, canAfford:canAfford,
   get armorKind(){return armorKind;}, get furnaceStates(){return furnaceStates;},
